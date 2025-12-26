@@ -1,0 +1,15 @@
+# Initiera git (Vite gör ofta detta automatiskt, men för säkerhets skull)
+git init
+
+# Lägg till alla filer
+git add .
+git commit -m "Första versionen av Svinnsmart"
+
+# Byt namn på huvudgrenen till main
+git branch -M main
+
+# Koppla din lokala mapp till GitHub (Ersätt URL:en med din egen från GitHub)
+git remote add origin https://github.com/BofA-Bull-Bear-Indicator/svinnsmart/svinnsmart-app.git
+
+# Skicka upp koden
+git push -u origin main
