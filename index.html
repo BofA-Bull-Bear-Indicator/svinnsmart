@@ -1,0 +1,478 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  MapPin, 
+  ShoppingBag, 
+  Leaf, 
+  ChevronRight, 
+  CheckCircle, 
+  Plus, 
+  User, 
+  Lock, 
+  LogOut, 
+  Clock, 
+  UtensilsCrossed, 
+  Droplets,
+  AlertCircle,
+  Loader2,
+  Smartphone,
+  ArrowRight,
+  X,
+  Info,
+  ChevronDown,
+  ClipboardList,
+  Wind,
+  ShieldCheck,
+  Search,
+  Smartphone as PhoneIcon
+} from 'lucide-react';
+
+const App = () => {
+  // Navigation & Auth State
+  const [currentScreen, setCurrentScreen] = useState('landing'); 
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  
+  // Skol-lista
+  const schools = [
+    "Annerstaskolan", "Balingsnässkolan", "Edboskolan", "Glömstaskolan", "Grindstuskolan",
+    "Huddingegymnasiet", "Hörningsnässkolan", "Kräpplaskolan", "Kungsklippeskolan",
+    "Kvarnbergsskolan", "Källbrinksskolan", "Lärande Skapa", "Långsjöskolan",
+    "Mörtviksskolan", "Rosenhillskolan/Lindskolan", "Segeltorpsskolan", "Sjödalsgymnasiet",
+    "Sjötorpsskolan", "Skansbergsskolan", "Skogskällan", "Snättringeskolan",
+    "Solfagraskolan", "Stenmoskolan", "Stensängsskolan", "Tomtbergaskolan",
+    "Trångsundsskolan", "Utsäljeskolan", "Vistaskolan", "Visättraskolan",
+    "Vårbyskolan", "Ängsnässkolan", "Östra Grundskolan", "Östra Gymnasiet"
+  ];
+
+  // App Data State
+  const [selectedSchool, setSelectedSchool] = useState('Edboskolan');
+  const [showSchoolPicker, setShowSchoolPicker] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [inventory, setInventory] = useState(12);
+  
+  // STATISTIK: Nu som separat state som inte nollställs vid lagerändring
+  const [totalSoldToday, setTotalSoldToday] = useState(3); 
+  
+  const [todaysDish, setTodaysDish] = useState('Klassisk Pannbiff med kokt potatis & löksky');
+  const [pricePerUnit] = useState(35);
+  
+  // Filtered Schools
+  const filteredSchools = useMemo(() => {
+    return schools.filter(s => s.toLowerCase().includes(searchTerm.toLowerCase()));
+  }, [searchTerm, schools]);
+
+  // Orders State
+  const [orders, setOrders] = useState([
+    { id: 1, code: '4821', qty: 2, time: '14:20', status: 'Väntar' },
+    { id: 2, code: '9912', qty: 1, time: '14:45', status: 'Hämtad' }
+  ]);
+  
+  // Checkout & Swish State
+  const [checkoutStep, setCheckoutStep] = useState('none'); 
+  const [purchaseQty, setPurchaseQty] = useState(1);
+  const [pickupCode, setPickupCode] = useState([]);
+  const [swishStage, setSwishStage] = useState('details'); 
+
+  // Form State
+  const [formData, setFormData] = useState({ email: '', password: '' });
+
+  // Klimatfaktorer
+  const co2PerPortion = 1.2; // kg CO2e
+  const waterPerPortion = 450; // Liter
+
+  const handleLoginSubmit = (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setIsAuthenticating(true);
+
+    setTimeout(() => {
+      const { email, password } = formData;
+      if ((email.toLowerCase().endsWith('@huddinge.se') || email.toLowerCase().endsWith('@skola.se')) && password === '1234') {
+        setCurrentScreen('school');
+        setIsAuthenticating(false);
+      } else {
+        setLoginError('Inloggning misslyckades. Använd din Huddinge-mejl och lösen 1234');
+        setIsAuthenticating(false);
+      }
+    }, 800);
+  };
+
+  const startSwishFlow = () => {
+    setSwishStage('details');
+    setCheckoutStep('swish');
+  };
+
+  const proceedToBankID = () => {
+    setSwishStage('bankid');
+    setTimeout(() => {
+      setSwishStage('processing');
+      setTimeout(() => {
+        completePurchase();
+      }, 2000);
+    }, 2500);
+  };
+
+  const completePurchase = () => {
+    const newCode = Array.from({ length: 4 }, () => Math.floor(Math.random() * 10));
+    setPickupCode(newCode);
+    setInventory(prev => Math.max(0, prev - purchaseQty));
+    setTotalSoldToday(prev => prev + purchaseQty);
+    
+    setOrders(prev => [{
+      id: Date.now(),
+      code: newCode.join(''),
+      qty: purchaseQty,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      status: 'Väntar'
+    }, ...prev]);
+    setCheckoutStep('success');
+  };
+
+  // Funktion för personalen att ändra status på en bokning
+  const toggleOrderStatus = (orderId) => {
+    setOrders(prev => prev.map(order => {
+      if (order.id === orderId) {
+        return {
+          ...order,
+          status: order.status === 'Väntar' ? 'Hämtad' : 'Väntar'
+        };
+      }
+      return order;
+    }));
+  };
+
+  const logout = () => {
+    setFormData({ email: '', password: '' });
+    setCurrentScreen('landing');
+  };
+
+  // --- KOMPONENTER ---
+
+  const SchoolPickerModal = () => (
+    <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm z-[1000] flex flex-col justify-end">
+      <div className="bg-white rounded-t-[3rem] h-[80%] flex flex-col animate-in slide-in-from-bottom duration-300">
+        <div className="p-8 pb-4 flex justify-between items-center">
+          {/* UPPDATERAD RUBRIK NEDAN */}
+          <h2 className="text-2xl font-black text-slate-900">Välj Skola i Huddinge</h2>
+          <button 
+            onClick={() => { setShowSchoolPicker(false); setSearchTerm(''); }} 
+            className="bg-slate-100 p-2 rounded-full active:scale-90 transition-transform"
+          >
+            <X size={20}/>
+          </button>
+        </div>
+        <div className="px-8 mb-4">
+          <div className="bg-slate-50 flex items-center gap-3 px-4 py-3 rounded-2xl border border-slate-100 focus-within:border-emerald-500 transition-colors">
+            <Search size={18} className="text-slate-400" />
+            <input 
+              type="text" 
+              placeholder="Sök bland 33 skolor..." 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="bg-transparent border-none outline-none font-bold text-sm w-full" 
+            />
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-4 pb-10">
+          {filteredSchools.map(school => (
+            <button 
+              key={school} 
+              onClick={() => { setSelectedSchool(school); setShowSchoolPicker(false); setSearchTerm(''); }}
+              className={`w-full text-left p-5 rounded-[1.5rem] mb-2 font-bold transition-all flex justify-between items-center ${selectedSchool === school ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'hover:bg-slate-50'}`}
+            >
+              {school}
+              {selectedSchool === school && <CheckCircle size={18} />}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  const SwishAppMock = () => (
+    <div className="absolute inset-0 bg-[#F2F2F7] z-[200] flex flex-col animate-in slide-in-from-bottom duration-500">
+      <div className="bg-white px-6 pt-12 pb-4 flex justify-between items-center border-b border-slate-200">
+        <X size={24} className="text-slate-400 cursor-pointer" onClick={() => setCheckoutStep('none')} />
+        <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/Swish_Logo.svg/512px-Swish_Logo.svg.png" alt="Swish" className="h-6" />
+        <div className="w-6" />
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        {swishStage === 'details' && (
+          <div className="p-6 space-y-6 animate-in fade-in">
+            <div className="bg-white rounded-3xl p-6 shadow-sm space-y-4">
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Mottagare</p>
+                <p className="font-bold text-slate-800 text-lg">{selectedSchool} - Svinnsmart</p>
+                <p className="text-sm text-slate-500 italic">Huddinge Kommun</p>
+              </div>
+              <div className="h-px bg-slate-100 w-full" />
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Belopp</p>
+                <p className="font-black text-3xl text-slate-900">{purchaseQty * pricePerUnit} kr</p>
+              </div>
+              <div className="h-px bg-slate-100 w-full" />
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Meddelande</p>
+                <p className="text-slate-700 font-medium">{purchaseQty} st matlådor • {todaysDish.substring(0, 20)}...</p>
+              </div>
+            </div>
+
+            <button 
+              onClick={proceedToBankID}
+              className="w-full bg-[#6A2B86] text-white font-black py-5 rounded-2xl shadow-xl shadow-purple-200 flex items-center justify-center gap-3 active:scale-95 transition-all"
+            >
+              Betala med Swish
+            </button>
+          </div>
+        )}
+
+        {swishStage === 'bankid' && (
+          <div className="flex flex-col items-center justify-center h-full p-10 text-center animate-in zoom-in-95">
+             <div className="w-24 h-24 bg-white rounded-3xl shadow-xl flex items-center justify-center mb-8">
+                <ShieldCheck size={48} className="text-blue-600" />
+             </div>
+             <h2 className="text-xl font-black text-slate-900 mb-2">Väntar på BankID</h2>
+             <p className="text-slate-500 text-sm">Öppna BankID-appen på din enhet för att signera betalningen till Huddinge Kommun.</p>
+             <div className="mt-8 flex gap-2">
+                <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
+                <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }}></div>
+             </div>
+          </div>
+        )}
+
+        {swishStage === 'processing' && (
+          <div className="flex flex-col items-center justify-center h-full p-10 text-center animate-in fade-in">
+             <div className="w-20 h-20 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-6"></div>
+             <h2 className="text-xl font-black text-slate-900">Behandlar betalning...</h2>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const SchoolAdminView = () => {
+    const co2Saved = (totalSoldToday * co2PerPortion).toFixed(1);
+    const waterSaved = totalSoldToday * waterPerPortion;
+
+    return (
+      <div className="flex flex-col h-full bg-slate-50 relative">
+        <div className="bg-slate-900 text-white p-8 pt-12 rounded-b-[4rem] shadow-2xl relative overflow-hidden">
+          <div className="flex justify-between items-start mb-6 relative z-10">
+            <div className="flex-1">
+              <button 
+                onClick={() => setShowSchoolPicker(true)}
+                className="group flex items-center gap-2 text-left"
+              >
+                <div>
+                  <h1 className="text-2xl font-black tracking-tight leading-none mb-1 group-hover:text-emerald-400 transition-colors">
+                    {selectedSchool}
+                  </h1>
+                  <div className="text-slate-400 text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-1">
+                    Byt skola <ChevronDown size={12} />
+                  </div>
+                </div>
+              </button>
+            </div>
+            <button onClick={logout} className="bg-white/10 p-3 rounded-2xl text-slate-400 hover:text-white active:scale-90 transition-all">
+              <LogOut size={20} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 relative z-10">
+            <div className="bg-white/5 p-5 rounded-[2rem] border border-white/10 backdrop-blur-md">
+              <Wind size={18} className="text-sky-400 mb-2" />
+              <div className="text-[9px] text-slate-400 uppercase font-black tracking-widest">Sparat CO2e</div>
+              <div className="text-xl font-black tracking-tighter">{co2Saved} kg</div>
+            </div>
+            <div className="bg-white/5 p-5 rounded-[2rem] border border-white/10 backdrop-blur-md">
+              <Droplets size={18} className="text-blue-400 mb-2" />
+              <div className="text-[9px] text-slate-400 uppercase font-black tracking-widest">Räddat Vatten</div>
+              <div className="text-xl font-black tracking-tighter">{waterSaved} L</div>
+            </div>
+          </div>
+        </div>
+        
+        <div className="p-6 flex-1 overflow-y-auto space-y-6 pb-20">
+          <div className="bg-white rounded-[2.5rem] p-6 shadow-sm border border-slate-100">
+             <div className="flex justify-between items-center mb-6">
+               <h2 className="font-black text-lg text-slate-800 flex items-center gap-3">
+                 <ClipboardList className="text-emerald-500" size={22} />
+                 Aktiva bokningar
+               </h2>
+               <span className="bg-emerald-50 text-emerald-600 text-[10px] font-black px-2 py-1 rounded-lg uppercase tracking-widest">{totalSoldToday} st</span>
+             </div>
+             
+             <div className="space-y-3">
+               {orders.map(order => (
+                 <div key={order.id} className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                    <div className="flex items-center gap-4">
+                      <div className="text-center bg-white w-12 h-12 rounded-xl border border-slate-200 flex flex-col items-center justify-center">
+                         <span className="text-[8px] font-black text-slate-300 uppercase leading-none">KOD</span>
+                         <span className="text-sm font-black text-slate-800 leading-none pt-1">{order.code}</span>
+                      </div>
+                      <div>
+                        <p className="font-black text-slate-800 text-sm leading-none">{order.qty} st Matlådor</p>
+                        <p className="text-[10px] text-slate-400 font-bold mt-1">Kl. {order.time}</p>
+                      </div>
+                    </div>
+                    {/* Statusknapp som nu går att klicka på för att ändra status */}
+                    <button 
+                      onClick={() => toggleOrderStatus(order.id)}
+                      className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all active:scale-95 shadow-sm ${
+                        order.status === 'Väntar' 
+                          ? 'bg-orange-100 text-orange-600 border border-orange-200' 
+                          : 'bg-emerald-100 text-emerald-600 border border-emerald-200'
+                      }`}
+                    >
+                      {order.status}
+                    </button>
+                 </div>
+               ))}
+               {orders.length === 0 && <p className="text-center text-slate-400 py-6 text-sm">Inga bokningar än</p>}
+             </div>
+          </div>
+
+          <div className="bg-white rounded-[2.5rem] p-6 shadow-sm border border-slate-100">
+            <h2 className="font-black text-lg mb-6 flex items-center gap-3 text-slate-800"><Plus className="text-emerald-500" size={22} />Lagerhantering</h2>
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Lådor kvar till försäljning</label>
+                <div className="flex items-center justify-between bg-slate-100 p-2 rounded-2xl">
+                  <button onClick={() => setInventory(Math.max(0, inventory - 1))} className="w-12 h-12 bg-white rounded-xl shadow-sm text-2xl font-black text-slate-400 active:scale-90">-</button>
+                  <div className="text-3xl font-black text-slate-900">{inventory}</div>
+                  <button onClick={() => setInventory(inventory + 1)} className="w-12 h-12 bg-white rounded-xl shadow-sm text-2xl font-black text-slate-400 active:scale-90">+</button>
+                </div>
+                <p className="text-[10px] text-slate-400 text-center mt-2 italic">Justera lagret om ni har fler/färre lådor. Statistiken ovan påverkas inte.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {showSchoolPicker && <SchoolPickerModal />}
+      </div>
+    );
+  };
+
+  const UserView = () => (
+    <div className="flex flex-col h-full bg-slate-50 relative">
+       <div className="bg-emerald-700 text-white p-6 pb-16 rounded-b-[4rem] shadow-xl relative overflow-hidden">
+        <div className="flex justify-between items-center mb-6">
+          <h1 className="text-2xl font-black italic tracking-tighter">Svinnsmart</h1>
+          <button 
+            onClick={() => setShowSchoolPicker(true)}
+            className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full border border-white/10 hover:bg-white/20 transition-colors active:scale-95"
+          >
+            <MapPin size={12} className="text-lime-300" />
+            <span className="text-[10px] font-black uppercase tracking-widest">{selectedSchool}</span>
+            <ChevronDown size={10} className="text-white/60" />
+          </button>
+        </div>
+        <div className="bg-white/10 backdrop-blur-md border border-white/20 p-4 rounded-3xl flex items-center gap-3">
+          <div className="bg-lime-400 p-2 rounded-xl shadow-lg"><Leaf size={16} className="text-emerald-900" /></div>
+          <p className="text-xs font-bold leading-tight">Maten räcker till {inventory} klimatkompenserade måltider idag!</p>
+        </div>
+      </div>
+
+      <div className="px-5 -mt-10 flex-1 overflow-y-auto pb-24 relative z-20">
+        <div className="bg-white rounded-[3rem] p-7 shadow-sm border border-slate-100 mb-4">
+          <div className="flex justify-between items-start mb-6">
+            <h3 className="font-black text-2xl text-slate-900 leading-none">Dagens Matlåda</h3>
+            <div className="bg-emerald-700 text-white font-black px-4 py-2 rounded-[1.2rem] text-sm shadow-lg shadow-emerald-100">{pricePerUnit} kr</div>
+          </div>
+          <div className="bg-slate-50 rounded-[2rem] p-5 mb-8 border border-slate-100">
+            <p className="font-bold text-slate-800 text-lg leading-tight">{todaysDish}</p>
+          </div>
+          <button onClick={() => setCheckoutStep('summary')} disabled={inventory === 0} className={`w-full py-6 rounded-[2rem] font-black text-sm uppercase tracking-[0.15em] transition-all shadow-2xl flex items-center justify-center gap-3 ${inventory > 0 ? 'bg-emerald-700 text-white shadow-emerald-200 active:scale-95' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}>
+            <ShoppingBag size={20} />{inventory > 0 ? `Boka (${inventory} kvar)` : 'Helt slutsålt'}
+          </button>
+        </div>
+      </div>
+
+      {checkoutStep === 'summary' && (
+        <div className="absolute inset-x-0 bottom-0 bg-white rounded-t-[3rem] p-8 z-[105] animate-in slide-in-from-bottom duration-300 border-t border-slate-50 shadow-[0_-20px_60px_rgba(0,0,0,0.1)]">
+          <div className="w-12 h-1.5 bg-slate-100 rounded-full mx-auto mb-8" />
+          <h2 className="text-2xl font-black text-slate-900 mb-6 tracking-tight">Välj antal lådor</h2>
+          <div className="flex justify-between items-center p-5 bg-slate-50 rounded-3xl border border-slate-100 mb-8">
+            <span className="font-bold text-slate-700 uppercase text-[10px] tracking-widest">Portioner</span>
+            <div className="flex items-center gap-5">
+              <button onClick={() => setPurchaseQty(Math.max(1, purchaseQty - 1))} className="w-10 h-10 bg-white border border-slate-200 rounded-xl flex items-center justify-center font-bold">-</button>
+              <span className="font-black text-xl">{purchaseQty}</span>
+              <button onClick={() => setPurchaseQty(Math.min(inventory, purchaseQty + 1))} className="w-10 h-10 bg-white border border-slate-200 rounded-xl flex items-center justify-center font-bold">+</button>
+            </div>
+          </div>
+          <button onClick={startSwishFlow} className="w-full bg-[#6A2B86] text-white font-black py-5 rounded-[1.5rem] shadow-xl flex items-center justify-center gap-3 active:scale-95">
+            Betala {purchaseQty * pricePerUnit} kr med Swish
+          </button>
+          <button onClick={() => setCheckoutStep('none')} className="w-full mt-4 text-slate-400 font-bold text-xs uppercase tracking-widest">Avbryt</button>
+        </div>
+      )}
+
+      {checkoutStep === 'swish' && <SwishAppMock />}
+      {checkoutStep === 'success' && (
+        <div className="absolute inset-0 bg-white z-[300] flex flex-col items-center justify-center p-10 text-center animate-in zoom-in-95">
+          <div className="bg-emerald-100 w-28 h-28 rounded-full flex items-center justify-center mb-8"><CheckCircle size={56} className="text-emerald-600" /></div>
+          <h2 className="text-3xl font-black text-slate-900 mb-2 tracking-tighter">Betalning klar!</h2>
+          
+          <div className="bg-emerald-50 p-4 rounded-2xl mb-8 flex items-center gap-3 border border-emerald-100">
+            <Leaf className="text-emerald-600" size={20} />
+            <p className="text-xs font-bold text-emerald-800 italic">Du sparade precis {(purchaseQty * co2PerPortion).toFixed(1)} kg CO2e!</p>
+          </div>
+
+          <div className="w-full bg-slate-50 border-2 border-dashed border-slate-200 rounded-[2.5rem] p-8 mb-10">
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Visa din kod i kassan</p>
+            <div className="flex justify-center gap-2">
+              {pickupCode.map((digit, i) => (
+                <div key={i} className="w-12 h-14 bg-white border border-slate-200 rounded-2xl flex items-center justify-center text-2xl font-black text-slate-800 shadow-sm">{digit}</div>
+              ))}
+            </div>
+          </div>
+          <button onClick={() => { setCheckoutStep('none'); setCurrentScreen('landing'); }} className="w-full bg-slate-900 text-white font-black py-5 rounded-2xl uppercase text-xs tracking-[0.2em]">Tillbaka till hem</button>
+        </div>
+      )}
+
+      {showSchoolPicker && <SchoolPickerModal />}
+    </div>
+  );
+
+  return (
+    <div className="flex items-center justify-center min-h-screen bg-slate-200 p-4 font-sans">
+      <div className="w-full max-w-[390px] h-[844px] bg-white rounded-[4rem] shadow-[0_50px_100px_-20px_rgba(0,0,0,0.3)] overflow-hidden relative border-[14px] border-slate-900">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-44 h-9 bg-slate-900 rounded-b-[2.5rem] z-[500] flex items-end justify-center pb-2">
+          <div className="w-16 h-1 bg-slate-800 rounded-full"></div>
+        </div>
+        
+        {currentScreen === 'landing' && (
+          <div className="flex flex-col h-full bg-emerald-700 text-white p-8 justify-center items-center">
+            <div className="bg-white p-5 rounded-[2.5rem] mb-8 shadow-2xl"><Leaf size={50} className="text-emerald-700" /></div>
+            <h1 className="text-4xl font-black mb-1 tracking-tighter italic">Svinnsmart</h1>
+            <p className="text-emerald-100 mb-12 opacity-90 text-center font-medium">Rädda matsvinnet på Sveriges skolor</p>
+            <div className="w-full space-y-4">
+              <button onClick={() => setCurrentScreen('user')} className="w-full bg-white text-emerald-800 font-bold py-5 rounded-2xl shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-transform"><ShoppingBag size={22} /> Se dagens matlådor</button>
+              <button onClick={() => setCurrentScreen('login')} className="w-full bg-emerald-600/40 text-white font-semibold py-4 rounded-2xl border border-emerald-400/30 flex items-center justify-center gap-2"><Lock size={18} /> Personalinloggning</button>
+            </div>
+          </div>
+        )}
+
+        {currentScreen === 'login' && (
+          <div className="flex flex-col h-full bg-white p-10 animate-in fade-in">
+             <button onClick={() => setCurrentScreen('landing')} className="text-slate-400 font-bold text-xs uppercase flex items-center gap-1"><ChevronRight size={16} className="rotate-180" /> Tillbaka</button>
+             <div className="mt-14 mb-10"><h2 className="text-4xl font-black text-slate-900 tracking-tighter">Personal</h2></div>
+             <form onSubmit={handleLoginSubmit} className="space-y-6">
+               <input type="email" placeholder="E-post" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="w-full bg-slate-50 border-2 border-slate-100 p-5 rounded-2xl outline-none focus:border-emerald-500 font-bold" required />
+               <input type="password" placeholder="Lösenord" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className="w-full bg-slate-50 border-2 border-slate-100 p-5 rounded-2xl outline-none focus:border-emerald-500 font-bold" required />
+               <button type="submit" className="w-full bg-slate-900 text-white font-black py-6 rounded-2xl uppercase tracking-widest text-xs">{isAuthenticating ? "Loggar in..." : "Logga in"}</button>
+               {loginError && <p className="text-red-500 text-xs font-bold text-center">{loginError}</p>}
+             </form>
+          </div>
+        )}
+
+        {currentScreen === 'user' && <UserView />}
+        {currentScreen === 'school' && <SchoolAdminView />}
+      </div>
+    </div>
+  );
+};
+
+export default App;
